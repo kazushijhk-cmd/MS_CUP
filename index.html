@@ -285,6 +285,32 @@
       color: var(--muted);
       margin-left: 4px;
     }
+    .locked-banner {
+      background: var(--accent-dim);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: var(--accent);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .unlock-footer {
+      text-align: center;
+      margin-top: 24px;
+    }
+    .unlock-link {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      font-size: 0.75rem;
+      text-decoration: underline;
+      cursor: pointer;
+      padding: 4px 8px;
+    }
   </style>
 </head>
 <body>
@@ -301,9 +327,8 @@
     </div>
   </header>
 
-  <nav>
+  <nav id="mainNav">
     <button class="tab-btn active" data-tab="input" onclick="switchTab('input')">スコア入力</button>
-    <button class="tab-btn" data-tab="live" onclick="switchTab('live')">リアルタイム平均</button>
     <button class="tab-btn" data-tab="half" onclick="switchTab('half')">ハーフ(9H)部門別</button>
     <button class="tab-btn" data-tab="admin" onclick="switchTab('admin')">管理モード</button>
   </nav>
@@ -311,14 +336,25 @@
   <main>
     <!-- スコア入力タブ -->
     <section id="tab-input">
-      <div class="card">
+      <!-- グループ未ロック時の選択カード -->
+      <div id="groupSelectCard" class="card">
         <h2>
-          <span>グループを選択</span>
-          <span id="groupInfoLabel" class="muted"></span>
+          <span>グループを選択して開始</span>
+          <span class="muted">選択後はこのグループ専用画面になります</span>
         </h2>
-        <select id="groupSelect" onchange="onSelectGroup()"></select>
+        <div class="row">
+          <select id="groupSelect" style="flex: 1; min-width: 200px;"></select>
+          <button onclick="lockToSelectedGroup()">このグループで開始</button>
+        </div>
       </div>
 
+      <!-- ロック中のグループ表示バナー -->
+      <div id="lockedBanner" class="locked-banner hidden">
+        <span id="lockedBannerText"></span>
+        <span id="lockedBannerStart" style="font-size: 0.8rem; opacity: 0.9;"></span>
+      </div>
+
+      <!-- 入力専用パネル -->
       <div id="inputPanel" class="card hidden">
         <h2>
           <span id="currentHoleLabel">第1ホール</span>
@@ -332,22 +368,13 @@
         </div>
       </div>
 
-      <div id="noGroupNotice" class="card muted">
+      <div id="noGroupNotice" class="card muted hidden">
         まだグループが登録されていません。「管理モード」から組とメンバーを事前登録してください。
       </div>
-    </section>
 
-    <!-- リアルタイム平均ランキング -->
-    <section id="tab-live" class="hidden">
-      <div class="card">
-        <h2>
-          <span>リアルタイム平均ランキング</span>
-          <span class="muted">同率順位表示</span>
-        </h2>
-        <div class="row" style="margin-bottom: 12px;">
-          <select id="liveDeptFilter" style="max-width: 220px;" onchange="renderLiveRanking()"></select>
-        </div>
-        <div id="liveTableWrap"></div>
+      <!-- 幹事用のロック解除導線（目立たないように配置） -->
+      <div id="unlockFooter" class="unlock-footer hidden">
+        <button class="unlock-link" onclick="unlockGroupLock()">管理者メニューに戻る（パスコード）</button>
       </div>
     </section>
 
@@ -453,12 +480,13 @@
   <script>
     const ADMIN_PASS = 'ms2027';
     const LS_KEY = 'discgolf_local_state_v1';
+    const LOCK_KEY = 'discgolf_locked_group_id_v1';
     const API_URL = '/api/state';
 
     let state = {
       eventName: 'ディスクゴルフ大会',
       totalHoles: 18,
-      showHalfRanking: true,
+      showHalfRanking: false,
       departments: ['男子', '女子', '1年生'],
       groups: [],
       players: [],
@@ -467,7 +495,8 @@
 
     let useLocalFallback = false;
     let adminUnlocked = false;
-    let selectedGroupId = '';
+    let lockedGroupId = localStorage.getItem(LOCK_KEY) || '';
+    let selectedGroupId = lockedGroupId;
     let selectedHole = 1;
 
     function showToast(msg) {
@@ -511,7 +540,16 @@
       if (!state.departments || !state.departments.length) {
         state.departments = ['男子', '女子', '1年生'];
       }
-      if (!selectedGroupId && state.groups.length > 0) {
+      // ロック中のグループが削除されていたらロック解除
+      if (lockedGroupId && !state.groups.some(g => g.id === lockedGroupId)) {
+        lockedGroupId = '';
+        localStorage.removeItem(LOCK_KEY);
+      }
+      if (lockedGroupId) {
+        selectedGroupId = lockedGroupId;
+        const lg = state.groups.find(g => g.id === lockedGroupId);
+        if (lg && !manual) selectedHole = selectedHole || lg.startHole || 1;
+      } else if (!selectedGroupId && state.groups.length > 0) {
         selectedGroupId = state.groups[0].id;
         selectedHole = state.groups[0].startHole || 1;
       }
@@ -541,14 +579,41 @@
     }
 
     function switchTab(tab) {
+      if (lockedGroupId && tab !== 'input') return;
       document.querySelectorAll('.tab-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.tab === tab);
       });
-      ['input', 'live', 'half', 'admin'].forEach(id => {
+      ['input', 'half', 'admin'].forEach(id => {
         document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== tab);
       });
-      if (tab === 'live') renderLiveRanking();
       if (tab === 'half') renderHalfRanking();
+    }
+
+    function lockToSelectedGroup() {
+      const selId = document.getElementById('groupSelect').value;
+      const g = state.groups.find(x => x.id === selId);
+      if (!g) return;
+      if (!confirm(`「${g.name}」の入力専用画面に固定しますか？\n（他のグループへの移動は管理者パスコードが必要になります）`)) return;
+      lockedGroupId = g.id;
+      selectedGroupId = g.id;
+      selectedHole = g.startHole || 1;
+      localStorage.setItem(LOCK_KEY, lockedGroupId);
+      switchTab('input');
+      renderAll();
+      showToast(`「${g.name}」に固定しました`);
+    }
+
+    function unlockGroupLock() {
+      const pass = prompt('管理者パスコードを入力してください');
+      if (pass === null) return;
+      if (pass.trim() === ADMIN_PASS) {
+        lockedGroupId = '';
+        localStorage.removeItem(LOCK_KEY);
+        renderAll();
+        showToast('グループ固定を解除しました');
+      } else {
+        showToast('パスコードが違います');
+      }
     }
 
     function getHoleOrder(startHole) {
@@ -558,13 +623,6 @@
         arr.push(((startHole - 1 + i) % total) + 1);
       }
       return arr;
-    }
-
-    function onSelectGroup() {
-      selectedGroupId = document.getElementById('groupSelect').value;
-      const g = state.groups.find(x => x.id === selectedGroupId);
-      if (g) selectedHole = g.startHole || 1;
-      renderInputPanel();
     }
 
     function moveHole(delta) {
@@ -600,6 +658,26 @@
       saveState('スコアをクリアしました');
     }
 
+    function renderLockUI() {
+      const isLocked = !!lockedGroupId;
+      document.getElementById('mainNav').classList.toggle('hidden', isLocked);
+      document.getElementById('groupSelectCard').classList.toggle('hidden', isLocked || !state.groups.length);
+      document.getElementById('lockedBanner').classList.toggle('hidden', !isLocked);
+      document.getElementById('unlockFooter').classList.toggle('hidden', !isLocked);
+
+      if (isLocked) {
+        const g = state.groups.find(x => x.id === lockedGroupId);
+        if (g) {
+          document.getElementById('lockedBannerText').textContent = `グループ：${g.name}`;
+          document.getElementById('lockedBannerStart').textContent = `${g.startHole}H開始${g.session ? ' / ' + g.session : ''}`;
+        }
+        // 強制的に入力タブだけ表示
+        document.getElementById('tab-input').classList.remove('hidden');
+        document.getElementById('tab-half').classList.add('hidden');
+        document.getElementById('tab-admin').classList.add('hidden');
+      }
+    }
+
     function renderInputPanel() {
       const sel = document.getElementById('groupSelect');
       const notice = document.getElementById('noGroupNotice');
@@ -613,16 +691,23 @@
       }
 
       notice.classList.add('hidden');
-      panel.classList.remove('hidden');
 
       sel.innerHTML = state.groups.map(g => {
         const label = `${g.name}（${g.startHole}H開始${g.session ? ' / ' + g.session : ''}）`;
         return `<option value="${g.id}" ${g.id === selectedGroupId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
       }).join('');
 
-      const group = state.groups.find(g => g.id === selectedGroupId) || state.groups[0];
-      selectedGroupId = group.id;
-      document.getElementById('groupInfoLabel').textContent = `${group.startHole}番スタート`;
+      // ロック前は誤入力防止のためスコア入力パネルを隠す
+      if (!lockedGroupId) {
+        panel.classList.add('hidden');
+        return;
+      }
+
+      panel.classList.remove('hidden');
+
+      const group = state.groups.find(g => g.id === lockedGroupId);
+      if (!group) return;
+
       document.getElementById('currentHoleLabel').textContent = `第 ${selectedHole} ホール`;
 
       const groupPlayers = state.players.filter(p => p.groupId === group.id);
@@ -642,13 +727,11 @@
       listEl.innerHTML = groupPlayers.map(p => {
         const val = p.scores ? p.scores[String(selectedHole)] : undefined;
         const played = p.scores ? Object.keys(p.scores).length : 0;
-        const sum = p.scores ? Object.values(p.scores).reduce((a, b) => a + b, 0) : 0;
-        const avg = played ? (sum / played).toFixed(2) : '-';
         return `
           <div class="player-score-row">
             <div class="player-info">
               <div class="player-name">${escapeHtml(p.name)}<span class="tag">${escapeHtml(p.department || '一般')}</span></div>
-              <div class="player-meta">消化 ${played}H / 合計 ${sum} / 平均 ${avg}</div>
+              <div class="player-meta">消化 ${played}H</div>
             </div>
             <div class="stepper">
               ${val != null ? `<button class="secondary sm" onclick="clearScore('${p.id}')" title="クリア">×</button>` : ''}
@@ -672,63 +755,6 @@
         }
         return { ...r, rank: lastRank };
       });
-    }
-
-    function renderLiveRanking() {
-      const filter = document.getElementById('liveDeptFilter');
-      const currentVal = filter.value || 'ALL';
-      filter.innerHTML = `<option value="ALL">すべての部門</option>` +
-        state.departments.map(d => `<option value="${escapeHtml(d)}" ${d === currentVal ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('');
-
-      let rows = state.players
-        .filter(p => currentVal === 'ALL' || p.department === currentVal)
-        .map(p => {
-          const vals = p.scores ? Object.values(p.scores) : [];
-          const count = vals.length;
-          const sum = vals.reduce((a, b) => a + b, 0);
-          return {
-            ...p,
-            count,
-            sum,
-            avg: count > 0 ? sum / count : null
-          };
-        })
-        .filter(r => r.count > 0)
-        .sort((a, b) => a.avg - b.avg || b.count - a.count);
-
-      const wrap = document.getElementById('liveTableWrap');
-      if (!rows.length) {
-        wrap.innerHTML = '<p class="muted">まだスコアが入力されていません。</p>';
-        return;
-      }
-
-      const ranked = assignTieRanks(rows, r => r.avg);
-      wrap.innerHTML = `
-        <table>
-          <thead>
-            <tr>
-              <th>順位</th>
-              <th>名前</th>
-              <th>部門</th>
-              <th class="num">消化</th>
-              <th class="num">合計</th>
-              <th class="num">平均 / H</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${ranked.map(r => `
-              <tr>
-                <td><span class="rank-badge rank-${r.rank}">${r.rank}</span></td>
-                <td>${escapeHtml(r.name)}</td>
-                <td class="muted">${escapeHtml(r.department || '')}</td>
-                <td class="num">${r.count}H</td>
-                <td class="num">${r.sum}</td>
-                <td class="num" style="font-weight:700; color:var(--accent);">${r.avg.toFixed(2)}</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      `;
     }
 
     function renderHalfRanking() {
@@ -957,8 +983,8 @@
     function renderAll() {
       document.getElementById('eventTitle').textContent = state.eventName || 'ディスクゴルフ集計サイト';
       updateSyncBadge();
+      renderLockUI();
       renderInputPanel();
-      renderLiveRanking();
       renderHalfRanking();
       renderAdmin();
     }
