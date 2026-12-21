@@ -366,7 +366,7 @@
     <section id="tab-admin" class="hidden">
       <div id="adminLockCard" class="card">
         <h2>管理モード（幹事・委員用）</h2>
-        <p class="muted" style="margin-top:0;">パスコードを入力すると、イベント設定・組とメンバー登録・公開切替・スコア修正ができます。</p>
+        <p class="muted" style="margin-top:0;">パスコードを入力すると、イベント設定・組とメンバー登録・編集・公開切替ができます。</p>
         <div class="row">
           <input type="password" id="adminPassInput" placeholder="パスコード" style="max-width: 240px;" onkeydown="if(event.key==='Enter')unlockAdmin()" />
           <button onclick="unlockAdmin()">ログイン</button>
@@ -396,7 +396,7 @@
         </div>
 
         <div class="card">
-          <h2>グループ追加</h2>
+          <h2>グループ追加・編集</h2>
           <div class="grid-2">
             <div>
               <label class="muted">グループ名（例：A班）</label>
@@ -418,7 +418,7 @@
         </div>
 
         <div class="card">
-          <h2>メンバー一括登録・追加</h2>
+          <h2>メンバー一括登録・編集</h2>
           <p class="muted" style="margin-top:0;">1行に1人「名前,部門」の形式で貼り付けると一括登録できます（例：<code>山田,男子</code>）。</p>
           <div class="grid-2" style="margin-bottom: 8px;">
             <div>
@@ -809,7 +809,10 @@
       document.getElementById('adminGroupList').innerHTML = state.groups.map(g => `
         <div class="row" style="justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border);">
           <span><strong>${escapeHtml(g.name)}</strong>（${g.startHole}H開始 ${g.session ? '/ ' + escapeHtml(g.session) : ''}）</span>
-          <button class="danger sm" onclick="deleteGroup('${g.id}')">削除</button>
+          <div class="row">
+            <button class="secondary sm" onclick="editGroup('${g.id}')">編集</button>
+            <button class="danger sm" onclick="deleteGroup('${g.id}')">削除</button>
+          </div>
         </div>
       `).join('') || '<p class="muted">グループ未登録</p>';
 
@@ -818,10 +821,48 @@
         return `
           <div class="row" style="justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border);">
             <span>${escapeHtml(p.name)} <span class="tag">${escapeHtml(p.department || '')}</span> <span class="muted">${g ? escapeHtml(g.name) : ''}</span></span>
-            <button class="danger sm" onclick="deletePlayer('${p.id}')">削除</button>
+            <div class="row">
+              <button class="secondary sm" onclick="editPlayer('${p.id}')">編集</button>
+              <button class="danger sm" onclick="deletePlayer('${p.id}')">削除</button>
+            </div>
           </div>
         `;
       }).join('') || '<p class="muted">メンバー未登録</p>';
+    }
+
+    function editGroup(id) {
+      const g = state.groups.find(x => x.id === id);
+      if (!g) return;
+      const name = prompt('グループ名', g.name);
+      if (name === null) return;
+      const startInput = prompt('開始ホール（1〜18）', g.startHole);
+      if (startInput === null) return;
+      const session = prompt('時間帯（任意）', g.session || '');
+      if (session === null) return;
+
+      g.name = name.trim() || g.name;
+      g.startHole = Math.max(1, Math.min(18, parseInt(startInput, 10) || g.startHole));
+      g.session = session.trim();
+      saveState('グループを更新しました');
+    }
+
+    function editPlayer(id) {
+      const p = state.players.find(x => x.id === id);
+      if (!p) return;
+      const name = prompt('名前', p.name);
+      if (name === null) return;
+      const dept = prompt(`部門（${state.departments.join(' / ')}）`, p.department || '');
+      if (dept === null) return;
+      const groupNames = state.groups.map(g => g.name).join(' / ');
+      const currentGroup = state.groups.find(g => g.id === p.groupId);
+      const nextGroupName = prompt(`所属グループ名（${groupNames}）`, currentGroup ? currentGroup.name : '');
+      if (nextGroupName === null) return;
+
+      p.name = name.trim() || p.name;
+      p.department = dept.trim() || p.department;
+      const matched = state.groups.find(g => g.name === nextGroupName.trim());
+      if (matched) p.groupId = matched.id;
+      saveState('メンバーを更新しました');
     }
 
     function saveBasicSettings() {
@@ -923,7 +964,6 @@
     }
 
     loadState();
-    // 15秒ごとに自動更新（他の組のリアルタイム反映用）
     setInterval(() => loadState(false), 15000);
   </script>
 </body>
