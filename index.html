@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ディスクゴルフ集計サイト</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dim: rgba(56, 189, 248, 0.15);
+      --border: #334155;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .header-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sync-badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      white-space: nowrap;
+    }
+    .sync-badge.local {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--warn);
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    nav {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      gap: 6px;
+      padding: 10px 16px 0;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-bottom: none;
+      border-radius: 10px 10px 0 0;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tab-btn.active {
+      background: var(--panel);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    select, input[type="text"], input[type="number"], input[type="password"], textarea {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.95rem;
+      width: 100%;
+    }
+    select:focus, input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    button {
+      background: var(--accent);
+      color: #082f49;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    button.secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+    button.sm { padding: 6px 10px; font-size: 0.8rem; }
+
+    .hole-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 12px;
+    }
+    .hole-pill {
+      min-width: 46px;
+      padding: 8px 6px;
+      border-radius: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      text-align: center;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .hole-pill.done {
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #86efac;
+    }
+    .hole-pill.active {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .player-score-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+    .player-info { min-width: 0; }
+    .player-name { font-weight: 700; font-size: 1rem; }
+    .player-meta { font-size: 0.78rem; color: var(--muted); }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .stepper button {
+      width: 42px;
+      height: 42px;
+      font-size: 1.25rem;
+      padding: 0;
+      border-radius: 10px;
+    }
+    .score-val {
+      min-width: 36px;
+      text-align: center;
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .score-val.empty { color: var(--muted); font-size: 1rem; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th {
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .rank-badge {
+      display: inline-block;
+      min-width: 28px;
+      text-align: center;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .rank-1 { color: #facc15; }
+    .rank-2 { color: #e2e8f0; }
+    .rank-3 { color: #fb923c; }
+
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #0f172a;
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+      z-index: 50;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+    .tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(148, 163, 184, 0.15);
+      color: var(--muted);
+      margin-left: 4px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="title">
+        <span>🥏</span>
+        <span id="eventTitle">ディスクゴルフ集計サイト</span>
+      </div>
+      <div class="row">
+        <span id="syncBadge" class="sync-badge">同期中...</span>
+        <button class="secondary sm" onclick="loadState(true)">更新</button>
+      </div>
+    </div>
+  </header>
+
+  <nav>
+    <button class="tab-btn active" data-tab="input" onclick="switchTab('input')">スコア入力</button>
+    <button class="tab-btn" data-tab="live" onclick="switchTab('live')">リアルタイム平均</button>
+    <button class="tab-btn" data-tab="half" onclick="switchTab('half')">ハーフ(9H)部門別</button>
+    <button class="tab-btn" data-tab="admin" onclick="switchTab('admin')">管理モード</button>
+  </nav>
+
+  <main>
+    <!-- スコア入力タブ -->
+    <section id="tab-input">
+      <div class="card">
+        <h2>
+          <span>グループを選択</span>
+          <span id="groupInfoLabel" class="muted"></span>
+        </h2>
+        <select id="groupSelect" onchange="onSelectGroup()"></select>
+      </div>
+
+      <div id="inputPanel" class="card hidden">
+        <h2>
+          <span id="currentHoleLabel">第1ホール</span>
+          <span class="muted">※OB・ペナルティは自己申告で打数にプラス</span>
+        </h2>
+        <div id="holeStrip" class="hole-strip"></div>
+        <div id="playerScoreList"></div>
+        <div class="row" style="justify-content: space-between; margin-top: 12px;">
+          <button class="secondary" onclick="moveHole(-1)">← 前のホール</button>
+          <button onclick="moveHole(1)">次のホール →</button>
+        </div>
+      </div>
+
+      <div id="noGroupNotice" class="card muted">
+        まだグループが登録されていません。「管理モード」から組とメンバーを事前登録してください。
+      </div>
+    </section>
+
+    <!-- リアルタイム平均ランキング -->
+    <section id="tab-live" class="hidden">
+      <div class="card">
+        <h2>
+          <span>リアルタイム平均ランキング</span>
+          <span class="muted">同率順位表示</span>
+        </h2>
+        <div class="row" style="margin-bottom: 12px;">
+          <select id="liveDeptFilter" style="max-width: 220px;" onchange="renderLiveRanking()"></select>
+        </div>
+        <div id="liveTableWrap"></div>
+      </div>
+    </section>
+
+    <!-- ハーフ(9H)部門別ランキング -->
+    <section id="tab-half" class="hidden">
+      <div class="card">
+        <h2>
+          <span>ハーフ（最初の9ホール消化）部門別</span>
+          <span class="muted">同率順位表示</span>
+        </h2>
+        <div id="halfContent"></div>
+      </div>
+    </section>
+
+    <!-- 管理モード -->
+    <section id="tab-admin" class="hidden">
+      <div id="adminLockCard" class="card">
+        <h2>管理モード（幹事・委員用）</h2>
+        <p class="muted" style="margin-top:0;">パスコードを入力すると、イベント設定・組とメンバー登録・公開切替・スコア修正ができます。</p>
+        <div class="row">
+          <input type="password" id="adminPassInput" placeholder="パスコード" style="max-width: 240px;" onkeydown="if(event.key==='Enter')unlockAdmin()" />
+          <button onclick="unlockAdmin()">ログイン</button>
+        </div>
+      </div>
+
+      <div id="adminContent" class="hidden">
+        <div class="card">
+          <h2>基本設定・公開切替</h2>
+          <div class="grid-2">
+            <div>
+              <label class="muted">大会名</label>
+              <input type="text" id="adminEventName" />
+            </div>
+            <div>
+              <label class="muted">部門リスト（カンマ区切り）</label>
+              <input type="text" id="adminDepts" placeholder="男子, 女子, 1年生" />
+            </div>
+          </div>
+          <div class="row" style="margin-top: 12px; justify-content: space-between;">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+              <input type="checkbox" id="adminShowHalf" style="width:auto;" />
+              <span>ハーフ(9H)部門別ランキングを公開する</span>
+            </label>
+            <button onclick="saveBasicSettings()">設定を保存</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>グループ追加</h2>
+          <div class="grid-2">
+            <div>
+              <label class="muted">グループ名（例：A班）</label>
+              <input type="text" id="newGroupName" placeholder="A班" />
+            </div>
+            <div>
+              <label class="muted">開始ホール（1〜18）</label>
+              <input type="number" id="newGroupStart" min="1" max="18" value="1" />
+            </div>
+            <div>
+              <label class="muted">時間帯（任意）</label>
+              <input type="text" id="newGroupSession" placeholder="午前(11:00)" />
+            </div>
+          </div>
+          <div style="margin-top: 10px;">
+            <button onclick="addGroup()">グループを追加</button>
+          </div>
+          <div id="adminGroupList" style="margin-top: 12px;"></div>
+        </div>
+
+        <div class="card">
+          <h2>メンバー一括登録・追加</h2>
+          <p class="muted" style="margin-top:0;">1行に1人「名前,部門」の形式で貼り付けると一括登録できます（例：<code>山田,男子</code>）。</p>
+          <div class="grid-2" style="margin-bottom: 8px;">
+            <div>
+              <label class="muted">所属グループ</label>
+              <select id="newPlayerGroup"></select>
+            </div>
+          </div>
+          <textarea id="bulkPlayersInput" rows="4" placeholder="山田,男子&#10;佐藤,女子&#10;鈴木,1年生"></textarea>
+          <div class="row" style="margin-top: 10px;">
+            <button onclick="bulkAddPlayers()">メンバーを登録</button>
+          </div>
+          <div id="adminPlayerList" style="margin-top: 12px;"></div>
+        </div>
+
+        <div class="card">
+          <h2>バックアップ / リセット</h2>
+          <div class="row">
+            <button class="secondary" onclick="exportJson()">JSONエクスポート</button>
+            <label class="secondary" style="display:inline-block; padding:9px 14px; border-radius:8px; border:1px solid var(--border); cursor:pointer; font-size:0.9rem; font-weight:700;">
+              JSONインポート
+              <input type="file" accept=".json" style="display:none;" onchange="importJson(event)" />
+            </label>
+            <button class="danger" onclick="resetAllScores()">スコアのみ全消去</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const ADMIN_PASS = 'ms2027';
+    const LS_KEY = 'discgolf_local_state_v1';
+    const API_URL = '/api/state';
+
+    let state = {
+      eventName: 'ディスクゴルフ大会',
+      totalHoles: 18,
+      showHalfRanking: true,
+      departments: ['男子', '女子', '1年生'],
+      groups: [],
+      players: [],
+      updatedAt: null
+    };
+
+    let useLocalFallback = false;
+    let adminUnlocked = false;
+    let selectedGroupId = '';
+    let selectedHole = 1;
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function jstString(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return d.toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function updateSyncBadge() {
+      const b = document.getElementById('syncBadge');
+      if (useLocalFallback) {
+        b.textContent = 'ローカル保存中';
+        b.classList.add('local');
+      } else {
+        b.textContent = state.updatedAt ? `同期済 ${jstString(state.updatedAt)}` : 'KV同期中';
+        b.classList.remove('local');
+      }
+    }
+
+    async function loadState(manual = false) {
+      try {
+        const res = await fetch(API_URL, { cache: 'no-store' });
+        if (!res.ok) throw new Error('API unavailable');
+        state = await res.json();
+        useLocalFallback = false;
+        localStorage.setItem(LS_KEY, JSON.stringify(state));
+        if (manual) showToast('最新データを取得しました');
+      } catch (e) {
+        useLocalFallback = true;
+        const saved = localStorage.getItem(LS_KEY);
+        if (saved) state = JSON.parse(saved);
+        if (manual) showToast('ローカルデータを読み込みました');
+      }
+      if (!state.departments || !state.departments.length) {
+        state.departments = ['男子', '女子', '1年生'];
+      }
+      if (!selectedGroupId && state.groups.length > 0) {
+        selectedGroupId = state.groups[0].id;
+        selectedHole = state.groups[0].startHole || 1;
+      }
+      renderAll();
+    }
+
+    async function saveState(msg = '保存しました') {
+      state.updatedAt = new Date().toISOString();
+      localStorage.setItem(LS_KEY, JSON.stringify(state));
+      if (!useLocalFallback) {
+        try {
+          const res = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(state)
+          });
+          if (!res.ok) throw new Error('Save failed');
+          const data = await res.json();
+          if (data.state) state = data.state;
+        } catch (e) {
+          useLocalFallback = true;
+        }
+      }
+      updateSyncBadge();
+      if (msg) showToast(msg);
+      renderAll();
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+      });
+      ['input', 'live', 'half', 'admin'].forEach(id => {
+        document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== tab);
+      });
+      if (tab === 'live') renderLiveRanking();
+      if (tab === 'half') renderHalfRanking();
+    }
+
+    function getHoleOrder(startHole) {
+      const total = state.totalHoles || 18;
+      const arr = [];
+      for (let i = 0; i < total; i++) {
+        arr.push(((startHole - 1 + i) % total) + 1);
+      }
+      return arr;
+    }
+
+    function onSelectGroup() {
+      selectedGroupId = document.getElementById('groupSelect').value;
+      const g = state.groups.find(x => x.id === selectedGroupId);
+      if (g) selectedHole = g.startHole || 1;
+      renderInputPanel();
+    }
+
+    function moveHole(delta) {
+      const g = state.groups.find(x => x.id === selectedGroupId);
+      if (!g) return;
+      const order = getHoleOrder(g.startHole || 1);
+      const idx = order.indexOf(selectedHole);
+      const nextIdx = (idx + delta + order.length) % order.length;
+      selectedHole = order[nextIdx];
+      renderInputPanel();
+    }
+
+    function changeScore(playerId, delta) {
+      const p = state.players.find(x => x.id === playerId);
+      if (!p) return;
+      if (!p.scores) p.scores = {};
+      const key = String(selectedHole);
+      const current = p.scores[key];
+      let next;
+      if (current === undefined || current === null) {
+        next = delta > 0 ? 3 : 2;
+      } else {
+        next = Math.max(1, current + delta);
+      }
+      p.scores[key] = next;
+      saveState('');
+    }
+
+    function clearScore(playerId) {
+      const p = state.players.find(x => x.id === playerId);
+      if (!p || !p.scores) return;
+      delete p.scores[String(selectedHole)];
+      saveState('スコアをクリアしました');
+    }
+
+    function renderInputPanel() {
+      const sel = document.getElementById('groupSelect');
+      const notice = document.getElementById('noGroupNotice');
+      const panel = document.getElementById('inputPanel');
+
+      if (!state.groups.length) {
+        sel.innerHTML = '';
+        notice.classList.remove('hidden');
+        panel.classList.add('hidden');
+        return;
+      }
+
+      notice.classList.add('hidden');
+      panel.classList.remove('hidden');
+
+      sel.innerHTML = state.groups.map(g => {
+        const label = `${g.name}（${g.startHole}H開始${g.session ? ' / ' + g.session : ''}）`;
+        return `<option value="${g.id}" ${g.id === selectedGroupId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+      }).join('');
+
+      const group = state.groups.find(g => g.id === selectedGroupId) || state.groups[0];
+      selectedGroupId = group.id;
+      document.getElementById('groupInfoLabel').textContent = `${group.startHole}番スタート`;
+      document.getElementById('currentHoleLabel').textContent = `第 ${selectedHole} ホール`;
+
+      const groupPlayers = state.players.filter(p => p.groupId === group.id);
+      const order = getHoleOrder(group.startHole || 1);
+
+      document.getElementById('holeStrip').innerHTML = order.map(h => {
+        const done = groupPlayers.length > 0 && groupPlayers.every(p => p.scores && p.scores[String(h)] != null);
+        return `<div class="hole-pill ${h === selectedHole ? 'active' : ''} ${done ? 'done' : ''}" onclick="selectedHole=${h};renderInputPanel();">${h}H</div>`;
+      }).join('');
+
+      const listEl = document.getElementById('playerScoreList');
+      if (!groupPlayers.length) {
+        listEl.innerHTML = '<p class="muted">このグループにはまだメンバーが登録されていません。</p>';
+        return;
+      }
+
+      listEl.innerHTML = groupPlayers.map(p => {
+        const val = p.scores ? p.scores[String(selectedHole)] : undefined;
+        const played = p.scores ? Object.keys(p.scores).length : 0;
+        const sum = p.scores ? Object.values(p.scores).reduce((a, b) => a + b, 0) : 0;
+        const avg = played ? (sum / played).toFixed(2) : '-';
+        return `
+          <div class="player-score-row">
+            <div class="player-info">
+              <div class="player-name">${escapeHtml(p.name)}<span class="tag">${escapeHtml(p.department || '一般')}</span></div>
+              <div class="player-meta">消化 ${played}H / 合計 ${sum} / 平均 ${avg}</div>
+            </div>
+            <div class="stepper">
+              ${val != null ? `<button class="secondary sm" onclick="clearScore('${p.id}')" title="クリア">×</button>` : ''}
+              <button class="secondary" onclick="changeScore('${p.id}', -1)">−</button>
+              <div class="score-val ${val == null ? 'empty' : ''}">${val != null ? val : '未入力'}</div>
+              <button onclick="changeScore('${p.id}', 1)">＋</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function assignTieRanks(rows, scoreFn) {
+      let lastScore = null;
+      let lastRank = 0;
+      return rows.map((r, i) => {
+        const s = scoreFn(r);
+        if (lastScore === null || Math.abs(s - lastScore) > 1e-9) {
+          lastRank = i + 1;
+          lastScore = s;
+        }
+        return { ...r, rank: lastRank };
+      });
+    }
+
+    function renderLiveRanking() {
+      const filter = document.getElementById('liveDeptFilter');
+      const currentVal = filter.value || 'ALL';
+      filter.innerHTML = `<option value="ALL">すべての部門</option>` +
+        state.departments.map(d => `<option value="${escapeHtml(d)}" ${d === currentVal ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('');
+
+      let rows = state.players
+        .filter(p => currentVal === 'ALL' || p.department === currentVal)
+        .map(p => {
+          const vals = p.scores ? Object.values(p.scores) : [];
+          const count = vals.length;
+          const sum = vals.reduce((a, b) => a + b, 0);
+          return {
+            ...p,
+            count,
+            sum,
+            avg: count > 0 ? sum / count : null
+          };
+        })
+        .filter(r => r.count > 0)
+        .sort((a, b) => a.avg - b.avg || b.count - a.count);
+
+      const wrap = document.getElementById('liveTableWrap');
+      if (!rows.length) {
+        wrap.innerHTML = '<p class="muted">まだスコアが入力されていません。</p>';
+        return;
+      }
+
+      const ranked = assignTieRanks(rows, r => r.avg);
+      wrap.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>順位</th>
+              <th>名前</th>
+              <th>部門</th>
+              <th class="num">消化</th>
+              <th class="num">合計</th>
+              <th class="num">平均 / H</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${ranked.map(r => `
+              <tr>
+                <td><span class="rank-badge rank-${r.rank}">${r.rank}</span></td>
+                <td>${escapeHtml(r.name)}</td>
+                <td class="muted">${escapeHtml(r.department || '')}</td>
+                <td class="num">${r.count}H</td>
+                <td class="num">${r.sum}</td>
+                <td class="num" style="font-weight:700; color:var(--accent);">${r.avg.toFixed(2)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderHalfRanking() {
+      const container = document.getElementById('halfContent');
+      if (!state.showHalfRanking) {
+        container.innerHTML = '<p class="muted">現在、ハーフ（9H）部門別ランキングは幹事により非公開になっています。</p>';
+        return;
+      }
+
+      const html = state.departments.map(dept => {
+        const rows = state.players
+          .filter(p => p.department === dept)
+          .map(p => {
+            const g = state.groups.find(x => x.id === p.groupId);
+            const order = getHoleOrder(g ? g.startHole : 1).slice(0, 9);
+            const scores = order
+              .map(h => p.scores ? p.scores[String(h)] : undefined)
+              .filter(v => v !== undefined && v !== null);
+            const count = scores.length;
+            const sum = scores.reduce((a, b) => a + b, 0);
+            return { ...p, count, sum, avg: count > 0 ? sum / count : null };
+          })
+          .filter(r => r.count >= 9)
+          .sort((a, b) => a.sum - b.sum);
+
+        if (!rows.length) {
+          return `<div style="margin-bottom:16px;"><h3 style="margin:0 0 6px; font-size:0.95rem; color:var(--accent);">${escapeHtml(dept)}</h3><p class="muted" style="margin:0;">まだ9ホール完了者がいません。</p></div>`;
+        }
+
+        const ranked = assignTieRanks(rows, r => r.sum);
+        return `
+          <div style="margin-bottom: 18px;">
+            <h3 style="margin:0 0 8px; font-size:0.95rem; color:var(--accent);">${escapeHtml(dept)}</h3>
+            <table>
+              <thead>
+                <tr><th>順位</th><th>名前</th><th class="num">9H合計</th><th class="num">平均 / H</th></tr>
+              </thead>
+              <tbody>
+                ${ranked.map(r => `
+                  <tr>
+                    <td><span class="rank-badge rank-${r.rank}">${r.rank}</span></td>
+                    <td>${escapeHtml(r.name)}</td>
+                    <td class="num" style="font-weight:700;">${r.sum}</td>
+                    <td class="num muted">${r.avg.toFixed(2)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = html || '<p class="muted">部門が設定されていません。</p>';
+    }
+
+    function unlockAdmin() {
+      const val = document.getElementById('adminPassInput').value.trim();
+      if (val === ADMIN_PASS) {
+        adminUnlocked = true;
+        document.getElementById('adminLockCard').classList.add('hidden');
+        document.getElementById('adminContent').classList.remove('hidden');
+        renderAdmin();
+        showToast('管理モードを解除しました');
+      } else {
+        showToast('パスコードが違います');
+      }
+    }
+
+    function renderAdmin() {
+      if (!adminUnlocked) return;
+      document.getElementById('adminEventName').value = state.eventName || '';
+      document.getElementById('adminDepts').value = (state.departments || []).join(', ');
+      document.getElementById('adminShowHalf').checked = !!state.showHalfRanking;
+
+      const groupSel = document.getElementById('newPlayerGroup');
+      groupSel.innerHTML = state.groups.map(g => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('');
+
+      document.getElementById('adminGroupList').innerHTML = state.groups.map(g => `
+        <div class="row" style="justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border);">
+          <span><strong>${escapeHtml(g.name)}</strong>（${g.startHole}H開始 ${g.session ? '/ ' + escapeHtml(g.session) : ''}）</span>
+          <button class="danger sm" onclick="deleteGroup('${g.id}')">削除</button>
+        </div>
+      `).join('') || '<p class="muted">グループ未登録</p>';
+
+      document.getElementById('adminPlayerList').innerHTML = state.players.map(p => {
+        const g = state.groups.find(x => x.id === p.groupId);
+        return `
+          <div class="row" style="justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border);">
+            <span>${escapeHtml(p.name)} <span class="tag">${escapeHtml(p.department || '')}</span> <span class="muted">${g ? escapeHtml(g.name) : ''}</span></span>
+            <button class="danger sm" onclick="deletePlayer('${p.id}')">削除</button>
+          </div>
+        `;
+      }).join('') || '<p class="muted">メンバー未登録</p>';
+    }
+
+    function saveBasicSettings() {
+      state.eventName = document.getElementById('adminEventName').value.trim() || 'ディスクゴルフ大会';
+      state.departments = document.getElementById('adminDepts').value.split(',').map(s => s.trim()).filter(Boolean);
+      if (!state.departments.length) state.departments = ['一般'];
+      state.showHalfRanking = document.getElementById('adminShowHalf').checked;
+      saveState('基本設定を保存しました');
+    }
+
+    function addGroup() {
+      const name = document.getElementById('newGroupName').value.trim();
+      const startHole = Math.max(1, Math.min(18, parseInt(document.getElementById('newGroupStart').value, 10) || 1));
+      const session = document.getElementById('newGroupSession').value.trim();
+      if (!name) return showToast('グループ名を入力してください');
+      const id = 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      state.groups.push({ id, name, startHole, session });
+      if (!selectedGroupId) { selectedGroupId = id; selectedHole = startHole; }
+      document.getElementById('newGroupName').value = '';
+      saveState('グループを追加しました');
+    }
+
+    function deleteGroup(id) {
+      if (!confirm('このグループと所属メンバーを削除しますか？')) return;
+      state.groups = state.groups.filter(g => g.id !== id);
+      state.players = state.players.filter(p => p.groupId !== id);
+      if (selectedGroupId === id) selectedGroupId = state.groups[0]?.id || '';
+      saveState('グループを削除しました');
+    }
+
+    function bulkAddPlayers() {
+      const groupId = document.getElementById('newPlayerGroup').value;
+      if (!groupId) return showToast('先にグループを追加してください');
+      const raw = document.getElementById('bulkPlayersInput').value.trim();
+      if (!raw) return showToast('メンバーを入力してください');
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      lines.forEach(line => {
+        const [name, dept] = line.split(/[,、\t]/).map(s => (s || '').trim());
+        if (!name) return;
+        state.players.push({
+          id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          name,
+          groupId,
+          department: dept || state.departments[0] || '一般',
+          scores: {}
+        });
+      });
+      document.getElementById('bulkPlayersInput').value = '';
+      saveState(`${lines.length}名を登録しました`);
+    }
+
+    function deletePlayer(id) {
+      state.players = state.players.filter(p => p.id !== id);
+      saveState('メンバーを削除しました');
+    }
+
+    function exportJson() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `discgolf_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    }
+
+    function importJson(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          state = JSON.parse(reader.result);
+          saveState('JSONを読み込みました');
+        } catch (e) {
+          showToast('JSONの形式が不正です');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function resetAllScores() {
+      if (!confirm('全員のスコアを消去しますか？（名簿は残ります）')) return;
+      state.players.forEach(p => p.scores = {});
+      saveState('スコアを全消去しました');
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function renderAll() {
+      document.getElementById('eventTitle').textContent = state.eventName || 'ディスクゴルフ集計サイト';
+      updateSyncBadge();
+      renderInputPanel();
+      renderLiveRanking();
+      renderHalfRanking();
+      renderAdmin();
+    }
+
+    loadState();
+    // 15秒ごとに自動更新（他の組のリアルタイム反映用）
+    setInterval(() => loadState(false), 15000);
+  </script>
+</body>
+</html>
