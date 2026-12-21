@@ -330,7 +330,7 @@
   <nav id="mainNav">
     <button class="tab-btn active" data-tab="input" onclick="switchTab('input')">スコア入力</button>
     <button class="tab-btn" data-tab="half" onclick="switchTab('half')">ハーフ(9H)部門別</button>
-    <button class="tab-btn" data-tab="admin" onclick="switchTab('admin')">管理モード</button>
+    <button class="tab-btn" id="adminTabBtn" data-tab="admin" onclick="switchTab('admin')">管理モード</button>
   </nav>
 
   <main>
@@ -372,7 +372,7 @@
         まだグループが登録されていません。「管理モード」から組とメンバーを事前登録してください。
       </div>
 
-      <!-- 幹事用のロック解除導線（目立たないように配置） -->
+      <!-- 幹事用のロック解除導線 -->
       <div id="unlockFooter" class="unlock-footer hidden">
         <button class="unlock-link" onclick="unlockGroupLock()">管理者メニューに戻る（パスコード）</button>
       </div>
@@ -498,6 +498,7 @@
     let lockedGroupId = localStorage.getItem(LOCK_KEY) || '';
     let selectedGroupId = lockedGroupId;
     let selectedHole = 1;
+    let currentTab = 'input';
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -540,7 +541,6 @@
       if (!state.departments || !state.departments.length) {
         state.departments = ['男子', '女子', '1年生'];
       }
-      // ロック中のグループが削除されていたらロック解除
       if (lockedGroupId && !state.groups.some(g => g.id === lockedGroupId)) {
         lockedGroupId = '';
         localStorage.removeItem(LOCK_KEY);
@@ -579,7 +579,8 @@
     }
 
     function switchTab(tab) {
-      if (lockedGroupId && tab !== 'input') return;
+      if (lockedGroupId && tab === 'admin') return;
+      currentTab = tab;
       document.querySelectorAll('.tab-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.tab === tab);
       });
@@ -589,7 +590,7 @@
       if (tab === 'half') renderHalfRanking();
     }
 
-   function lockToSelectedGroup() {
+    function lockToSelectedGroup() {
       const selId = document.getElementById('groupSelect').value;
       const g = state.groups.find(x => x.id === selId);
       if (!g) return;
@@ -659,7 +660,8 @@
 
     function renderLockUI() {
       const isLocked = !!lockedGroupId;
-      document.getElementById('mainNav').classList.toggle('hidden', isLocked);
+      // ロック中は「管理モード」タブだけ隠す（スコア入力・ハーフは両方見れる）
+      document.getElementById('adminTabBtn').classList.toggle('hidden', isLocked);
       document.getElementById('groupSelectCard').classList.toggle('hidden', isLocked || !state.groups.length);
       document.getElementById('lockedBanner').classList.toggle('hidden', !isLocked);
       document.getElementById('unlockFooter').classList.toggle('hidden', !isLocked);
@@ -670,10 +672,9 @@
           document.getElementById('lockedBannerText').textContent = `グループ：${g.name}`;
           document.getElementById('lockedBannerStart').textContent = `${g.startHole}H開始${g.session ? ' / ' + g.session : ''}`;
         }
-        // 強制的に入力タブだけ表示
-        document.getElementById('tab-input').classList.remove('hidden');
-        document.getElementById('tab-half').classList.add('hidden');
-        document.getElementById('tab-admin').classList.add('hidden');
+        if (currentTab === 'admin') {
+          switchTab('input');
+        }
       }
     }
 
@@ -696,7 +697,6 @@
         return `<option value="${g.id}" ${g.id === selectedGroupId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
       }).join('');
 
-      // ロック前は誤入力防止のためスコア入力パネルを隠す
       if (!lockedGroupId) {
         panel.classList.add('hidden');
         return;
