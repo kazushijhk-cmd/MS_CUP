@@ -589,11 +589,10 @@
       if (tab === 'half') renderHalfRanking();
     }
 
-    function lockToSelectedGroup() {
+   function lockToSelectedGroup() {
       const selId = document.getElementById('groupSelect').value;
       const g = state.groups.find(x => x.id === selId);
       if (!g) return;
-      if (!confirm(`「${g.name}」の入力専用画面に固定しますか？\n（他のグループへの移動は管理者パスコードが必要になります）`)) return;
       lockedGroupId = g.id;
       selectedGroupId = g.id;
       selectedHole = g.startHole || 1;
